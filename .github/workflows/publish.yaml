@@ -12,6 +12,7 @@ permissions:
 
 env:
   REGISTRY: ghcr.io
+  TAG: ${{ github.event.release.tag_name }}
 
 jobs:
   publish-chart:
@@ -19,6 +20,7 @@ jobs:
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
         with:
+          ref: ${{ env.TAG }}
           fetch-depth: 0
 
       - name: Install Helm
@@ -34,12 +36,12 @@ jobs:
         working-directory: ./charts/experimental-crds
         run: |
           helm dependency build
-          helm package . --version ${{ github.event.release.tag_name }}
+          helm package . --version "$TAG"
           helm push ./*.tgz oci://${{ env.REGISTRY }}/${{ github.repository_owner }}/charts
 
       - name: Package and push standard channel chart
         working-directory: ./charts/standard-crds
         run: |
           helm dependency build
-          helm package . --version ${{ github.event.release.tag_name }}
+          helm package . --version "$TAG"
           helm push ./*.tgz oci://${{ env.REGISTRY }}/${{ github.repository_owner }}/charts
