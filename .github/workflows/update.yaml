@@ -5,13 +5,13 @@ on:
   pull_request:
     branches:
       - main
-      - renovate/**
 
 permissions:
   contents: write
 
 jobs:
   update-crds:
+    if: startsWith(github.head_ref, 'renovate/')
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
