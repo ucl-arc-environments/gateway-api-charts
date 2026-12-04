@@ -1,0 +1,67 @@
+---
+name: Release
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - charts/*/Chart.yaml
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        with:
+          fetch-depth: 0
+
+      - name: Check for appVersion change
+        id: version
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |-
+          if git diff "$BEFORE" HEAD -- 'charts/*/Chart.yaml' | grep -q '^+appVersion:'; then
+            app_version=$(sed -n 's/^appVersion:[[:space:]]*"\(.*\)"/\1/p' charts/standard-crds/Chart.yaml)
+            echo "Gateway API version changed to $app_version"
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "app_version=$app_version" >> "$GITHUB_OUTPUT"
+          else
+            echo "Gateway API version unchanged, skipping release"
+          fi
+
+      - name: Compute next tag
+        id: tag
+        if: steps.version.outputs.changed == 'true'
+        run: |-
+          latest=$(git tag --list --sort=-v:refname | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | head -n1)
+          IFS=. read -r major minor patch <<< "${latest:-0.0.0}"
+          tag="$major.$minor.$((patch + 1))"
+          echo "Releasing $tag (previous: ${latest:-none})"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      # A release created with GITHUB_TOKEN wouldn't trigger publish.yaml
+      - name: Generate app token
+        id: app-token
+        if: steps.version.outputs.changed == 'true'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.AUTOMATION_APP_CLIENT_ID }}
+          private-key: ${{ secrets.AUTOMATION_APP_PRIVATE_KEY }}
+          permission-contents: write
+
+      - name: Create release
+        if: steps.version.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          TAG: ${{ steps.tag.outputs.tag }}
+          APP_VERSION: ${{ steps.version.outputs.app_version }}
+        run: |-
+          gh release create "$TAG" \
+            --target "$GITHUB_SHA" \
+            --title "$TAG" \
+            --notes "Gateway API CRDs $APP_VERSION"

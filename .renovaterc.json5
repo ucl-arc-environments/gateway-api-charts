@@ -6,6 +6,10 @@
     ":disableDependencyDashboard",
     ":label(renovate)",
   ],
+  // CRD regeneration commits from update.yaml shouldn't stop Renovate rebasing
+  gitIgnoredAuthors: [
+    "364426720+environments-repo-automation[bot]@users.noreply.github.com",
+  ],
   "helmv3": {
     enabled: false,
   },
